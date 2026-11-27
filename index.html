@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Học tiếng Trung với flashcard</title>
+<style>
+:root{--bg:#f6f3ee;--ink:#1d2a33;--muted:#5f6f7a;--card:#fff;--line:#ddd6ca;--accent:#c8342b;--ok:#2e7d4f}
+@media (prefers-color-scheme:dark){:root{--bg:#14191d;--ink:#eef1f3;--muted:#9aa8b2;--card:#1e262c;--line:#33404a;--accent:#ff6b5e;--ok:#5bc58a}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font-family:system-ui,"Segoe UI","Microsoft YaHei",sans-serif}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{width:100%;max-width:420px;height:240px;background:var(--card);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;padding:16px;user-select:none}
+.card.known{border-color:var(--ok);border-width:2px}
+.han{font-size:72px;line-height:1.1;font-family:"Noto Sans SC","Microsoft YaHei",sans-serif}
+.pin{font-size:28px;color:var(--accent);margin-bottom:6px}
+.nghia{font-size:22px}
+.hint{color:var(--muted);font-size:14px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+button{font:inherit;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.main{background:var(--accent);border-color:var(--accent);color:#fff}
+select{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:16px}
+#prog{margin-top:16px;color:var(--muted)}
+</style>
+</head>
+<body>
+<h1>Học tiếng Trung</h1>
+<p class="sub">HSK 1 · 3.0 có 500 từ. Bấm vào thẻ để lật, bấm Nghe để nghe phát âm</p>
+<select id="level" aria-label="Chọn cấp HSK">
+  <option value="1">HSK 1 · 3.0</option>
+  <option value="2">HSK 2</option>
+  <option value="3">HSK 3</option>
+  <option value="4">HSK 4</option>
+</select>
+
+<div class="card" id="card" tabindex="0" role="button" aria-label="Thẻ từ vựng, bấm để lật"></div>
+
+<div class="row">
+  <button id="prev">Trước</button>
+  <button id="listen">Nghe</button>
+  <button id="next">Sau</button>
+</div>
+<div class="row">
+  <button id="know" class="main">Đã thuộc</button>
+  <button id="shuffle">Xáo trộn</button>
+  <button id="reset">Làm lại</button>
+</div>
+<div id="prog"></div>
+
+<script src="hsk1.js"></script>
+<script>
+const DATA = {1: HSK1};
+let activeLevel = 1;
+let words = [...DATA[activeLevel]];
+
+let i = 0, flipped = false, known = new Set();
+try { known = new Set(JSON.parse(localStorage.getItem("known") || "[]")); } catch (e) {}
+
+const $ = id => document.getElementById(id);
+const wordKey = w => `${activeLevel}:${w.h}:${w.p}`;
+const isKnown = w => known.has(wordKey(w)) || known.has(w.h);
+
+function save() {
+  try { localStorage.setItem("known", JSON.stringify([...known])); } catch (e) {}
+}
+
+function render() {
+  const w = words[i];
+  const c = $("card");
+  c.className = "card" + (isKnown(w) ? " known" : "");
+  c.replaceChildren();
+  const first = document.createElement("div");
+  first.className = flipped ? "pin" : "han";
+  first.textContent = flipped ? w.p : w.h;
+  const second = document.createElement("div");
+  second.className = flipped ? "nghia" : "hint";
+  second.textContent = flipped ? w.m : "Bấm để xem nghĩa";
+  c.append(first, second);
+  $("prog").textContent = `Thẻ ${i + 1}/${words.length} · Đã thuộc ${words.filter(isKnown).length}/${words.length}`;
+}
+
+function go(step) {
+  i = (i + step + words.length) % words.length;
+  flipped = false;
+  render();
+}
+
+function speak() {
+  const u = new SpeechSynthesisUtterance(words[i].h);
+  u.lang = "zh-CN";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+$("card").onclick = () => { flipped = !flipped; render(); };
+$("card").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipped = !flipped; render(); } };
+$("prev").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+$("listen").onclick = speak;
+$("know").onclick = () => { known.add(wordKey(words[i])); save(); go(1); };
+$("shuffle").onclick = () => { words.sort(() => Math.random() - 0.5); i = 0; flipped = false; render(); };
+$("reset").onclick = () => { known.clear(); save(); render(); };
+$("level").onchange = e => {
+  const level = Number(e.target.value);
+  if (!DATA[level]) return;
+  activeLevel = level;
+  words = [...DATA[activeLevel]];
+  i = 0;
+  flipped = false;
+  render();
+};
+[...$("level").options].forEach(o => {
+  if (!DATA[o.value]) {
+    o.disabled = true;
+    o.textContent += " (sắp có)";
+  }
+});
+
+render();
+</script>
+</body>
+</html>
